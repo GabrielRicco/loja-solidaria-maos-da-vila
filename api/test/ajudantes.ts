@@ -25,3 +25,21 @@ export function criarContexto(sobrescrever: Partial<Config> = {}) {
   const ctx: Contexto = { config, db, gateway };
   return { config, db, gateway, ctx, app: criarApp(ctx) };
 }
+
+/** Pedido válido: 2 tapetes (id 1, R$ 120) + 1 sabonete (id 13, R$ 15) + R$ 10 de doação = R$ 265. */
+export function corpoPedido(extra: Record<string, unknown> = {}) {
+  return {
+    cliente: {
+      nome: 'Maria da Silva',
+      email: 'maria@exemplo.test',
+      telefone: '11988887777',
+      endereco: 'Rua das Palmeiras, 45 - Vila Esperança',
+    },
+    itens: [
+      { produto_id: 1, quantidade: 2 },
+      { produto_id: 13, quantidade: 1 },
+    ],
+    doacao_centavos: 1000,
+    ...extra,
+  };
+}
