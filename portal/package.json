@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "icones": "node scripts/gerar-icones.mjs"
   },
   "dependencies": {
     "qrcode": "^1.5.4",
@@ -21,6 +22,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
-    "vite": "^8.4.0"
+    "vite": "^8.4.0",
+    "vite-plugin-pwa": "^2.0.0"
   }
 }

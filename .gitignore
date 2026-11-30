@@ -4,3 +4,4 @@ dist/
 api/dados/
 coverage/
 *.log
+dev-dist/

@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.22.0" },
+  "engines": {
+    "node": ">=22.22.0"
+  },
   "workspaces": [
     "pacotes/comum",
     "api",
@@ -12,8 +14,11 @@
     "portal"
   ],
   "scripts": {
+    "dev": "concurrently --kill-others-on-fail --names api,portal,gateway,parceira --prefix-colors blue,magenta,green,yellow \"npm run dev -w @loja/api\" \"npm run dev -w @loja/portal\" \"npm run dev -w @loja/gateway-pix\" \"npm run dev -w @loja/loja-parceira\"",
     "test": "npm run test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build -w @loja/portal",
+    "reset": "npm run reset -w @loja/api"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
