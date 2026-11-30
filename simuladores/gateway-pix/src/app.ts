@@ -57,7 +57,7 @@ export function criarGateway(config: ConfigGateway) {
 
   /** Formulários HTML mandam ?voltar=/caminho; chamadas de API recebem JSON. */
   function responder(req: Request, res: Response, cobranca: Cobranca): void {
-    const voltar = typeof req.query.voltar === 'string' && req.query.voltar.startsWith('/') ? req.query.voltar : null;
+    const voltar = typeof req.query.voltar === 'string' && /^\/(?![\/\\])/.test(req.query.voltar) ? req.query.voltar : null;
     if (voltar) res.redirect(303, voltar);
     else res.json(cobranca);
   }

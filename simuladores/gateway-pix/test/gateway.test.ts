@@ -87,6 +87,35 @@ describe('gateway simulado', () => {
     expect(res.headers.location).toBe(`/pagar/${cobranca.id}`);
   });
 
+  it('ignora voltar que não é um caminho local', async () => {
+    const { app } = criar();
+    const { body: cobranca } = await novaCobranca(app);
+    const pagar = await request(app).post(`/cobrancas/${cobranca.id}/pagar?voltar=//evil.example`).type('form').send('');
+    expect(pagar.status).toBe(200);
+    expect(pagar.headers.location).toBeUndefined();
+
+    const reenviar = await request(app)
+      .post(`/cobrancas/${cobranca.id}/reenviar-webhook?voltar=${encodeURIComponent('/\\evil.example')}`)
+      .type('form')
+      .send('');
+    expect(reenviar.status).toBe(200);
+    expect(reenviar.headers.location).toBeUndefined();
+  });
+
+  it('escapa valores dinâmicos no HTML', async () => {
+    const { app } = criar();
+    const { body: cobranca } = await request(app)
+      .post('/cobrancas')
+      .set('X-Gateway-Token', 'tk')
+      .send({ valor_centavos: 1000, referencia: '<script>x</script>', webhook_url: 'http://localhost:3000/api/v1/webhooks/pagamentos' });
+    const lista = await request(app).get('/');
+    expect(lista.text).toContain('&lt;script&gt;');
+    expect(lista.text).not.toContain('<script>x</script>');
+    const pagina = await request(app).get(`/pagar/${cobranca.id}`);
+    expect(pagina.text).toContain('&lt;script&gt;');
+    expect(pagina.text).not.toContain('<script>x</script>');
+  });
+
   it('mostra as páginas de lista e de pagamento', async () => {
     const { app } = criar();
     const { body: cobranca } = await novaCobranca(app);
