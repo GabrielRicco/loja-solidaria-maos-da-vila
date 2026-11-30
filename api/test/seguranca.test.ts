@@ -16,6 +16,8 @@ describe('senhas', () => {
 
   it('recusa hash malformado', () => {
     expect(conferirSenha('x', 'lixo')).toBe(false);
+    expect(conferirSenha('x', 'scrypt$aa$zz')).toBe(false);
+    expect(conferirSenha('x', 'scrypt$aa$')).toBe(false);
   });
 });
 

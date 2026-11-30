@@ -10,6 +10,7 @@ export function gerarHashSenha(senha: string): string {
 export function conferirSenha(senha: string, armazenado: string): boolean {
   const [algoritmo, saltHex, hashHex] = armazenado.split('$');
   if (algoritmo !== 'scrypt' || !saltHex || !hashHex) return false;
+  if (!/^[0-9a-f]{32}$/.test(saltHex) || !/^[0-9a-f]{128}$/.test(hashHex)) return false;
   const esperado = Buffer.from(hashHex, 'hex');
   const calculado = scryptSync(senha, Buffer.from(saltHex, 'hex'), esperado.length);
   return timingSafeEqual(calculado, esperado);
