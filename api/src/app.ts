@@ -1,0 +1,46 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import type { Config } from './config.ts';
+import type { Banco } from './db/banco.ts';
+import type { Gateway } from './gateway/gateway.ts';
+import { rotaInexistente, tratarErros } from './erros.ts';
+import { requestId } from './middlewares/requestId.ts';
+
+export const VERSAO = '1.0.0';
+
+export type Contexto = { config: Config; db: Banco; gateway: Gateway };
+
+export function criarApp(ctx: Contexto) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(requestId(ctx.config.logs));
+
+  app.use(helmet());
+  app.use(cors({ origin: ctx.config.origensPortal, exposedHeaders: ['X-Request-Id', 'Idempotent-Replayed'] }));
+  app.use(
+    express.json({
+      limit: '100kb',
+      verify: (req, _res, buf) => {
+        (req as express.Request).corpoBruto = buf.toString('utf8');
+      },
+    }),
+  );
+
+  app.get('/health', (_req, res) => {
+    try {
+      ctx.db.prepare('SELECT 1').get();
+      res.json({ status: 'ok', banco: 'ok', versao: VERSAO });
+    } catch {
+      res.status(503).json({ status: 'erro', banco: 'erro', versao: VERSAO });
+    }
+  });
+
+  const v1 = express.Router();
+  // ROTAS_V1 (as tarefas seguintes registram os routers aqui)
+  app.use('/api/v1', v1);
+
+  app.use(rotaInexistente);
+  app.use(tratarErros);
+  return app;
+}
