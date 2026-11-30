@@ -1,5 +1,6 @@
 import { lerConfig, type Config } from '../src/config.ts';
 import { abrirBanco } from '../src/db/banco.ts';
+import { semear } from '../src/db/seed.ts';
 import { criarApp, type Contexto } from '../src/app.ts';
 import type { Cobranca, DadosCobranca, Gateway } from '../src/gateway/gateway.ts';
 
@@ -19,6 +20,7 @@ export class GatewayFalso implements Gateway {
 export function criarContexto(sobrescrever: Partial<Config> = {}) {
   const config: Config = { ...lerConfig({}), caminhoBanco: ':memory:', logs: false, ...sobrescrever };
   const db = abrirBanco(config.caminhoBanco);
+  semear(db, config);
   const gateway = new GatewayFalso();
   const ctx: Contexto = { config, db, gateway };
   return { config, db, gateway, ctx, app: criarApp(ctx) };

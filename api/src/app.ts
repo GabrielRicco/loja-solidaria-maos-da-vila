@@ -6,6 +6,7 @@ import type { Banco } from './db/banco.ts';
 import type { Gateway } from './gateway/gateway.ts';
 import { rotaInexistente, tratarErros } from './erros.ts';
 import { requestId } from './middlewares/requestId.ts';
+import { rotasPublicas } from './rotas/publicas.ts';
 
 export const VERSAO = '1.0.0';
 
@@ -37,6 +38,7 @@ export function criarApp(ctx: Contexto) {
   });
 
   const v1 = express.Router();
+  v1.use(rotasPublicas(ctx));
   // ROTAS_V1 (as tarefas seguintes registram os routers aqui)
   app.use('/api/v1', v1);
 
