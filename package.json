@@ -1,0 +1,25 @@
+{
+  "name": "loja-solidaria-maos-da-vila",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.22.0" },
+  "workspaces": [
+    "pacotes/comum",
+    "api",
+    "simuladores/gateway-pix",
+    "simuladores/loja-parceira",
+    "portal"
+  ],
+  "scripts": {
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "concurrently": "^10.0.7",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
