@@ -1,3 +1,4 @@
+import request from 'supertest';
 import { lerConfig, type Config } from '../src/config.ts';
 import { abrirBanco } from '../src/db/banco.ts';
 import { semear } from '../src/db/seed.ts';
@@ -42,4 +43,10 @@ export function corpoPedido(extra: Record<string, unknown> = {}) {
     doacao_centavos: 1000,
     ...extra,
   };
+}
+
+export async function loginAdmin(app: ReturnType<typeof criarApp>): Promise<string> {
+  const res = await request(app).post('/api/v1/auth/login').send({ email: 'admin@maosdavila.test', senha: 'artesanato123' });
+  if (res.status !== 200) throw new Error(`login falhou: ${res.status} ${JSON.stringify(res.body)}`);
+  return res.body.token;
 }
