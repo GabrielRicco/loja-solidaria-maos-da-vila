@@ -12,6 +12,7 @@ import { rotasAuth } from './rotas/auth.ts';
 import { rotasAdmin } from './rotas/admin.ts';
 import { rotasParceiros } from './rotas/parceiros.ts';
 import { rotasAdminParceiros } from './rotas/adminParceiros.ts';
+import { rotasWebhooks } from './rotas/webhooks.ts';
 
 export const VERSAO = '1.0.0';
 
@@ -54,7 +55,7 @@ export function criarApp(ctx: Contexto) {
   v1.use('/admin', admin);
 
   v1.use('/parceiros', rotasParceiros(ctx));
-  // ROTAS_V1 (as tarefas seguintes registram os routers aqui)
+  v1.use(rotasWebhooks(ctx));
   app.use('/api/v1', v1);
 
   app.use(rotaInexistente);
