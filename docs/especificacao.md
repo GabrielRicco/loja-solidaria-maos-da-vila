@@ -49,7 +49,7 @@ O repositório usa **npm workspaces**, e todas as peças sobem juntas com `npm r
 
 | Pasta | Papel | Tecnologia |
 |---|---|---|
-| `api/` | Módulo de Integração: API REST, regras de negócio, banco e webhooks | Node ≥ 22.13, Express 5, TypeScript (executado com `tsx`), Zod, `jose` (JWT), `helmet`, `cors`, `express-rate-limit`, `swagger-ui-express`, `node:sqlite` |
+| `api/` | Módulo de Integração: API REST, regras de negócio, banco e webhooks | Node ≥ 22.22, Express 5, TypeScript (executado com `tsx`), Zod, `jose` (JWT), `helmet`, `cors`, `express-rate-limit`, `swagger-ui-express`, `node:sqlite` |
 | `portal/` | Plataforma de Negócios Digitais: loja e área administrativa | React 19, Vite, TypeScript, React Router, `qrcode`, `vite-plugin-pwa`, CSS próprio com variáveis |
 | `simuladores/gateway-pix/` | Gateway de pagamento falso. Os dados ficam em memória | Express + TypeScript, páginas HTML simples |
 | `simuladores/loja-parceira/` | Sistema de uma loja parceira falsa | Express + TypeScript, páginas HTML simples |
@@ -247,7 +247,7 @@ Os erros da API aparecem como mensagens amigáveis, usando o campo `mensagem`.
   - Chaves de API: 32 bytes aleatórios com o prefixo `ls_`, guardadas como SHA-256.
   - JWT: HS256 com `JWT_SEGREDO`.
 - **Proteções da API:** `helmet`, CORS liberado só para a origem do portal (as rotas de parceiros e de webhook não dependem de CORS, porque são chamadas servidor a servidor) e limite de 100 kB no corpo das requisições.
-- **Rastreio:** o middleware `X-Request-Id` aceita o id recebido ou gera um UUID, devolve-o na resposta, repassa-o nas chamadas ao gateway e aos parceiros, e registra uma linha de log por requisição (método, rota, status, duração, id).
+- **Rastreio:** o middleware `X-Request-Id` aceita o id recebido ou gera um UUID, devolve-o na resposta, repassa-o nas chamadas ao gateway, e registra uma linha de log por requisição (método, rota, status, duração, id).
 
 ## 8. Seed (dados iniciais)
 
@@ -257,7 +257,7 @@ Os erros da API aparecem como mensagens amigáveis, usando o campo `mensagem`.
 
 ## 9. Testes (`npm test`, com Vitest + Supertest)
 
-A API é exportada como `criarApp(config)` e o banco fica em memória (`:memory:`). O gateway usado nos testes é um servidor de teste local.
+A API é exportada como `criarApp(config)` e o banco fica em memória (`:memory:`). Nos testes de unidade o gateway é um objeto falso injetado na API; o teste de ponta a ponta usa o simulador real por HTTP.
 
 - **Catálogo:** lista só os produtos ativos; a busca e o filtro funcionam.
 - **Pedido:**
@@ -280,7 +280,7 @@ A API é exportada como `criarApp(config)` e o banco fica em memória (`:memory:
 O README é escrito em português e traz:
 1. O que é o projeto e a entidade.
 2. O diagrama da arquitetura, em Mermaid.
-3. Os requisitos (Node ≥ 22.13).
+3. Os requisitos (Node ≥ 22.22).
 4. Como rodar: `npm install` e depois `npm run dev`.
 5. A tabela de URLs: portal, API, Swagger, gateway e loja parceira.
 6. O login de teste.
