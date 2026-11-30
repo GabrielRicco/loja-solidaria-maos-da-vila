@@ -10,6 +10,8 @@ import { rotasPublicas } from './rotas/publicas.ts';
 import { autenticarAdmin } from './middlewares/autenticarAdmin.ts';
 import { rotasAuth } from './rotas/auth.ts';
 import { rotasAdmin } from './rotas/admin.ts';
+import { rotasParceiros } from './rotas/parceiros.ts';
+import { rotasAdminParceiros } from './rotas/adminParceiros.ts';
 
 export const VERSAO = '1.0.0';
 
@@ -47,9 +49,11 @@ export function criarApp(ctx: Contexto) {
   const admin = express.Router();
   admin.use(autenticarAdmin(ctx.config.jwtSegredo));
   admin.use(rotasAdmin(ctx));
+  admin.use(rotasAdminParceiros(ctx));
   // ROTAS_ADMIN
   v1.use('/admin', admin);
 
+  v1.use('/parceiros', rotasParceiros(ctx));
   // ROTAS_V1 (as tarefas seguintes registram os routers aqui)
   app.use('/api/v1', v1);
 
