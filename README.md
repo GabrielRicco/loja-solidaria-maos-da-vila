@@ -35,7 +35,7 @@ flowchart LR
 
 | Serviço | Pasta | Papel |
 |---|---|---|
-| Portal | `portal/` | Loja (vitrine, carrinho, checkout, PIX, acompanhamento) e área da coordenação. React + Vite, instalável no celular (PWA). |
+| Portal | `portal/` | Loja (vitrine, carrinho, checkout, PIX, acompanhamento) e área da coordenação. React + Vite, instalável como aplicativo (PWA). |
 | API | `api/` | Regras de negócio, banco SQLite, autenticação, integração com o gateway e com os parceiros. Documentação Swagger em `/docs`. |
 | Gateway PIX | `simuladores/gateway-pix/` | Banco falso: cria cobranças, tem um botão "Pagar" e avisa a API por webhook assinado. |
 | Loja parceira | `simuladores/loja-parceira/` | Sistema falso de uma loja parceira: consulta o catálogo, cria pedidos e recebe avisos. |
@@ -71,8 +71,8 @@ Na primeira execução, a API cria o banco (`api/dados/loja.db`) com 15 produtos
 3. **Ver a confirmação automática:** volte para a loja. Em até 3 segundos, a tela muda para **Pagamento confirmado**. Isso acontece porque o gateway avisou a API por webhook, sem ninguém conferir comprovante.
 4. **Acompanhar:** em *Meu pedido*, digite o código (ex.: `LS-7F3K2`) e veja a linha do tempo.
 5. **Coordenação:** entre em http://localhost:5173/admin. Veja o painel (vendas, doações, fundo de 10% e estoque baixo) e, em *Pedidos*, marque o pedido como enviado e depois como entregue.
-6. **Integração com parceiro:** abra a loja parceira (http://localhost:4100) e clique em **Criar pedido de teste**. Pague esse pedido no gateway (http://localhost:4000). Em até 2 segundos, a loja parceira mostra o webhook `pedido.pago` com a assinatura **válida**.
-7. **Resiliência:** na loja parceira, clique em **Simular fora do ar**. No admin, marque o pedido dela como enviado. Em *Admin › Parceiros › Webhooks enviados*, as tentativas falham com HTTP 503 e são refeitas depois de 5 s, 15 s, 45 s… Volte a loja ao ar e veja o aviso ser entregue. Depois de 5 falhas, aparece o botão **Reenviar**.
+6. **Integração com parceiro:** abra a loja parceira (http://localhost:4100) e clique em **Criar pedido de teste**. Pague esse pedido no gateway (http://localhost:4000). Em alguns segundos (a página da loja parceira se atualiza sozinha a cada 5 s), ela mostra o webhook `pedido.pago` com assinatura **válida**.
+7. **Resiliência:** na loja parceira, clique em **Simular fora do ar**. No admin, marque o pedido dela como enviado. Em *Admin › Parceiros › Webhooks enviados* (clique em **Atualizar**), o aviso aparece com tentativas falhando com HTTP 503; a API tenta de novo depois de 5 s, 15 s, 45 s e 2 min. Clique em **Voltar ao ar** na loja parceira: na próxima tentativa o aviso fica **Entregue**. (Se a loja ficar fora do ar por mais de ~3 minutos, as 5 tentativas se esgotam, o aviso fica **Falhou** e aparece o botão **Reenviar**.)
 8. **API direto:** em http://localhost:3000/docs dá para testar todas as rotas pelo navegador (botão *Authorize* para o token JWT ou para a chave de API).
 
 Para voltar os dados ao estado inicial, pare o `npm run dev` e rode `npm run reset`.
@@ -87,7 +87,7 @@ Para voltar os dados ao estado inicial, pare o `npm run dev` e rode `npm run res
 | `npm run build` | Gera a versão de produção do portal (`portal/dist`), com PWA |
 | `npm run reset` | Apaga o banco; ele é recriado com os dados de exemplo no próximo `dev` |
 
-Para instalar o portal como aplicativo no celular ou no computador: `npm run build`, depois `npm run preview -w @loja/portal` (com a API rodando) e use **Instalar app** no navegador.
+Para instalar o portal como aplicativo no computador: `npm run build`, depois `npm run preview -w @loja/portal` (com a API rodando) e use **Instalar app** no navegador. (No celular, seria preciso publicar o portal com HTTPS.)
 
 ## Módulo de Integração (API)
 
@@ -109,7 +109,7 @@ A API é REST/JSON, versionada em `/api/v1`, e está documentada no Swagger (`/d
 - **Chaves de API** guardadas só como hash. **Senhas** com `scrypt`. **Limite de requisições** no login (5/min) e para parceiros (60/min).
 - **Preços calculados no servidor:** alterar o preço no navegador não muda o valor cobrado.
 
-Exemplo de pedido feito por um parceiro:
+Exemplo de pedido feito por um parceiro (terminal Git Bash, Linux ou macOS; no Windows também dá para testar pelo Swagger em http://localhost:3000/docs):
 
 ```bash
 curl -X POST http://localhost:3000/api/v1/parceiros/pedidos \

@@ -5,7 +5,7 @@ import { paginaInicial } from './paginas.ts';
 
 export type ConfigLojaParceira = { apiUrl: string; apiKey: string; webhookSegredo: string };
 export type ProdutoCatalogo = { id: number; nome: string; categoria: string; preco_centavos: number; estoque: number };
-export type PedidoLocal = { codigo: string; produto: string; status: string; total_centavos: number; criado_em: string };
+export type PedidoLocal = { codigo: string; produto: string; status: string; total_centavos: number; criado_em: string; ultimo_evento_em?: string };
 export type WebhookRecebido = { recebido_em: string; evento: string; codigo: string; status: string; assinatura_valida: boolean };
 export type EstadoLoja = { pedidos: PedidoLocal[]; webhooks: WebhookRecebido[]; foraDoAr: boolean; ultimoErro: string | null };
 
@@ -67,7 +67,7 @@ export function criarLojaParceira(config: ConfigLojaParceira) {
     }
     const corpo = typeof req.body === 'string' ? req.body : '';
     const assinaturaValida = verificarAssinatura(config.webhookSegredo, corpo, req.header('x-assinatura'));
-    let evento: { evento?: string; dados?: { codigo?: string; status?: string } } = {};
+    let evento: { evento?: string; criado_em?: string; dados?: { codigo?: string; status?: string } } = {};
     try {
       evento = JSON.parse(corpo);
     } catch {
@@ -85,7 +85,14 @@ export function criarLojaParceira(config: ConfigLojaParceira) {
       return;
     }
     const pedido = estado.pedidos.find((p) => p.codigo === evento.dados?.codigo);
-    if (pedido && evento.dados?.status) pedido.status = evento.dados.status;
+    if (pedido && evento.dados?.status) {
+      // retentativas podem chegar fora de ordem: só um evento mais novo muda o status
+      const criadoEm = typeof evento.criado_em === 'string' ? evento.criado_em : '';
+      if (!pedido.ultimo_evento_em || criadoEm > pedido.ultimo_evento_em) {
+        pedido.status = evento.dados.status;
+        if (criadoEm) pedido.ultimo_evento_em = criadoEm;
+      }
+    }
     res.json({ ok: true });
   });
 
