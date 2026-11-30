@@ -5,11 +5,14 @@ import { agoraIso, todos } from '../db/banco.ts';
 import { naoEncontrado } from '../erros.ts';
 import { gerarChaveApi, gerarSegredoWebhook } from '../seguranca/chaves.ts';
 import { lerId, validar } from '../validacao.ts';
+import { listarWebhooks, reenviarWebhook, STATUS_WEBHOOK } from '../webhooks/fila.ts';
 
 const esquemaParceiro = z.object({
   nome: z.string().trim().min(2).max(100),
   webhook_url: z.url().refine((url) => /^https?:\/\//.test(url), { message: 'Use uma URL http ou https.' }),
 });
+
+const esquemaFiltroWebhooks = z.object({ status: z.enum(STATUS_WEBHOOK).optional() });
 
 type LinhaParceiro = { id: number; nome: string; api_key_prefixo: string; webhook_url: string; ativo: number; criado_em: string };
 
@@ -50,7 +53,14 @@ export function rotasAdminParceiros(ctx: Contexto): Router {
     res.status(204).end();
   });
 
-  // WEBHOOKS_ADMIN
+  r.get('/webhooks', (req, res) => {
+    const { status } = validar(esquemaFiltroWebhooks, req.query);
+    res.json(listarWebhooks(db, status));
+  });
+
+  r.post('/webhooks/:id/reenviar', (req, res) => {
+    res.json(reenviarWebhook(db, lerId(req.params.id)));
+  });
 
   return r;
 }
