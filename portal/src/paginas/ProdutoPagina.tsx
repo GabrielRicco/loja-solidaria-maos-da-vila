@@ -11,6 +11,10 @@ import { formatarReais } from '../util/formatar.ts';
 
 export function ProdutoPagina() {
   const { id } = useParams();
+  return <DetalheProduto key={id} id={id} />;
+}
+
+function DetalheProduto({ id }: { id: string | undefined }) {
   const { adicionar, itens } = useCarrinho();
   const { dados: produto, erro, carregando } = useDados(() => chamarApi<Produto>(`/produtos/${id}`), [id]);
   const [quantidade, setQuantidade] = useState(1);

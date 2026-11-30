@@ -1,4 +1,4 @@
-import type { Categoria, Produto } from '../api/tipos.ts';
+import { CATEGORIAS, type Categoria, type Produto } from '../api/tipos.ts';
 
 export type ItemCarrinho = {
   produto_id: number;
@@ -46,15 +46,21 @@ export const calcularSubtotal = (itens: ItemCarrinho[]): number => itens.reduce(
 export const contarItens = (itens: ItemCarrinho[]): number => itens.reduce((soma, i) => soma + i.quantidade, 0);
 
 const ehItemValido = (i: unknown): i is ItemCarrinho => {
-  const item = i as ItemCarrinho;
+  if (typeof i !== 'object' || i === null) return false;
+  const item = i as Record<string, unknown>;
+  const { produto_id, nome, categoria, preco_centavos, estoque, quantidade } = item;
   return (
-    typeof item === 'object' &&
-    item !== null &&
-    Number.isInteger(item.produto_id) &&
-    Number.isInteger(item.quantidade) &&
-    item.quantidade > 0 &&
-    typeof item.nome === 'string' &&
-    Number.isInteger(item.preco_centavos)
+    Number.isInteger(produto_id) &&
+    (produto_id as number) > 0 &&
+    typeof nome === 'string' &&
+    Number.isInteger(preco_centavos) &&
+    (preco_centavos as number) > 0 &&
+    CATEGORIAS.some((c) => c.valor === categoria) &&
+    Number.isInteger(estoque) &&
+    (estoque as number) >= 1 &&
+    Number.isInteger(quantidade) &&
+    (quantidade as number) >= 1 &&
+    (quantidade as number) <= limite(estoque as number)
   );
 };
 

@@ -16,7 +16,7 @@ export function CartaoProduto({ produto }: { produto: Produto }) {
           {produto.estoque === 0 ? (
             <p className="esgotado">Esgotado</p>
           ) : produto.estoque <= 3 ? (
-            <p className="ultimas">Últimas {produto.estoque} unidades</p>
+            <p className="ultimas">{produto.estoque === 1 ? 'Última unidade' : `Últimas ${produto.estoque} unidades`}</p>
           ) : null}
         </div>
       </Link>

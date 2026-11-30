@@ -47,5 +47,19 @@ describe('lógica do carrinho', () => {
     expect(lerCarrinhoSalvo(null)).toEqual([]);
     expect(lerCarrinhoSalvo('{lixo')).toEqual([]);
     expect(lerCarrinhoSalvo('[{"produto_id":"x"}]')).toEqual([]);
+    expect(lerCarrinhoSalvo('[{"produto_id":1,"nome":"x","preco_centavos":100,"quantidade":2}]')).toEqual([]);
+    expect(
+      lerCarrinhoSalvo('[{"produto_id":1,"nome":"x","categoria":"madeira","preco_centavos":100,"estoque":5,"quantidade":2}]'),
+    ).toEqual([]);
+    expect(
+      lerCarrinhoSalvo('[{"produto_id":1,"nome":"x","categoria":"croche","preco_centavos":100,"estoque":5,"quantidade":9}]'),
+    ).toEqual([]);
+    expect(
+      lerCarrinhoSalvo('[{"produto_id":1,"nome":"x","categoria":"croche","preco_centavos":100,"estoque":5,"quantidade":2}]'),
+    ).toHaveLength(1);
+  });
+
+  it('limita a 20 unidades por item', () => {
+    expect(adicionarItem([], produto(1, 1000, 50), 30)[0].quantidade).toBe(20);
   });
 });
