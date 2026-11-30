@@ -1,0 +1,524 @@
+openapi: 3.0.3
+info:
+  title: API da Loja Solidária Mãos da Vila
+  version: 1.0.0
+  description: |
+    Módulo de Integração da Cooperativa de Artesãs Mãos da Vila (projeto acadêmico; a entidade é fictícia).
+
+    - **Público**: catálogo e pedidos feitos pelo portal.
+    - **Admin**: rotas da coordenação, com o token JWT obtido em `POST /auth/login` (botão *Authorize*).
+    - **Parceiros**: lojas parceiras, com o header `X-API-Key`. Ao criar pedidos, o header `Idempotency-Key` é obrigatório.
+    - **Webhooks recebidos**: o gateway PIX avisa os pagamentos com o header `X-Assinatura`.
+
+    **Webhooks enviados aos parceiros:** a cada mudança de status (`pedido.pago`, `pedido.enviado`,
+    `pedido.entregue`, `pedido.cancelado`), a API faz um `POST` na `webhook_url` do parceiro com o corpo
+    `EventoParceiro` e o header `X-Assinatura: t=<unix>,v1=<HMAC-SHA256 de "<t>.<corpo>">`, usando o segredo
+    do parceiro. Se o parceiro falhar, a API tenta de novo até 5 vezes (após 5 s, 15 s, 45 s e 2 min).
+
+    Todos os erros seguem o formato `{"erro": {"codigo", "mensagem", "detalhes"}}`.
+servers:
+  - url: http://localhost:3000/api/v1
+tags:
+  - name: Público
+  - name: Admin
+  - name: Parceiros
+  - name: Webhooks
+  - name: Infra
+
+components:
+  securitySchemes:
+    jwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    chaveApi:
+      type: apiKey
+      in: header
+      name: X-API-Key
+    assinatura:
+      type: apiKey
+      in: header
+      name: X-Assinatura
+      description: 't=<unix>,v1=<HMAC-SHA256 em hex de "<t>.<corpo bruto>">'
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Repetir a mesma chave devolve o pedido original (status 200 e header Idempotent-Replayed).
+      schema: { type: string, maxLength: 100 }
+    IdempotencyKeyObrigatoria:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Obrigatória para parceiros. Repetir a mesma chave devolve o pedido original.
+      schema: { type: string, maxLength: 100 }
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    Codigo:
+      name: codigo
+      in: path
+      required: true
+      schema: { type: string, example: LS-7F3K2 }
+  responses:
+    Invalido:
+      description: Dados inválidos (VALIDACAO)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Erro' } } }
+    NaoAutenticado:
+      description: Falta autenticação ou ela é inválida (NAO_AUTENTICADO / ASSINATURA_INVALIDA)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Erro' } } }
+    NaoEncontrado:
+      description: Não encontrado (NAO_ENCONTRADO)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Erro' } } }
+    Conflito:
+      description: Conflito de estado (ESTOQUE_INSUFICIENTE / TRANSICAO_INVALIDA)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Erro' } } }
+    MuitasRequisicoes:
+      description: Limite de requisições atingido (MUITAS_REQUISICOES)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Erro' } } }
+    GatewayIndisponivel:
+      description: O gateway de pagamento não respondeu (GATEWAY_INDISPONIVEL)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Erro' } } }
+  schemas:
+    Erro:
+      type: object
+      properties:
+        erro:
+          type: object
+          properties:
+            codigo: { type: string, example: VALIDACAO }
+            mensagem: { type: string, example: Alguns dados enviados são inválidos. }
+            detalhes: {}
+    Categoria:
+      type: string
+      enum: [croche, bordado, ceramica, bolsas, sabonetes]
+    StatusPedido:
+      type: string
+      enum: [aguardando_pagamento, pago, enviado, entregue, cancelado]
+    ProdutoEntrada:
+      type: object
+      required: [nome, categoria, artesa, preco_centavos, estoque]
+      properties:
+        nome: { type: string, example: Caneca de cerâmica esmaltada }
+        descricao: { type: string }
+        categoria: { $ref: '#/components/schemas/Categoria' }
+        artesa: { type: string, example: Marta Silva }
+        preco_centavos: { type: integer, example: 5500 }
+        estoque: { type: integer, example: 10 }
+        ativo: { type: boolean, default: true }
+    Produto:
+      allOf:
+        - $ref: '#/components/schemas/ProdutoEntrada'
+        - type: object
+          properties:
+            id: { type: integer, example: 7 }
+            criado_em: { type: string, format: date-time }
+            atualizado_em: { type: string, format: date-time }
+    Cliente:
+      type: object
+      required: [nome, email, telefone, endereco]
+      properties:
+        nome: { type: string, example: Maria da Silva }
+        email: { type: string, format: email, example: maria@exemplo.test }
+        telefone: { type: string, example: '11988887777' }
+        endereco: { type: string, example: Rua das Palmeiras, 45 - Vila Esperança }
+    ItemEntrada:
+      type: object
+      required: [produto_id, quantidade]
+      properties:
+        produto_id: { type: integer, example: 1 }
+        quantidade: { type: integer, minimum: 1, maximum: 20, example: 2 }
+    ItemPedido:
+      type: object
+      properties:
+        produto_id: { type: integer }
+        nome_produto: { type: string }
+        quantidade: { type: integer }
+        preco_unitario_centavos: { type: integer }
+    PedidoPortalEntrada:
+      type: object
+      required: [cliente, itens]
+      properties:
+        cliente: { $ref: '#/components/schemas/Cliente' }
+        itens: { type: array, items: { $ref: '#/components/schemas/ItemEntrada' } }
+        doacao_centavos: { type: integer, minimum: 0, maximum: 100000, default: 0, example: 1000 }
+    PedidoParceiroEntrada:
+      type: object
+      required: [cliente, itens]
+      properties:
+        cliente: { $ref: '#/components/schemas/Cliente' }
+        itens: { type: array, items: { $ref: '#/components/schemas/ItemEntrada' } }
+    PedidoPublico:
+      type: object
+      description: Visão do cliente e do parceiro (e-mail mascarado, sem endereço).
+      properties:
+        codigo: { type: string, example: LS-7F3K2 }
+        status: { $ref: '#/components/schemas/StatusPedido' }
+        cliente_nome: { type: string }
+        cliente_email: { type: string, example: ma***@exemplo.test }
+        itens: { type: array, items: { $ref: '#/components/schemas/ItemPedido' } }
+        subtotal_centavos: { type: integer }
+        doacao_centavos: { type: integer }
+        total_centavos: { type: integer }
+        cobranca_id: { type: string, nullable: true, description: Só enquanto aguarda pagamento }
+        pix_copia_e_cola: { type: string, nullable: true, description: Só enquanto aguarda pagamento }
+        criado_em: { type: string, format: date-time }
+        pago_em: { type: string, format: date-time, nullable: true }
+        atualizado_em: { type: string, format: date-time }
+    PedidoAdmin:
+      type: object
+      description: Visão completa para a coordenação.
+      properties:
+        id: { type: integer }
+        codigo: { type: string }
+        origem: { type: string, enum: [portal, parceiro] }
+        parceiro_id: { type: integer, nullable: true }
+        cliente_nome: { type: string }
+        cliente_email: { type: string }
+        cliente_telefone: { type: string }
+        endereco: { type: string }
+        status: { $ref: '#/components/schemas/StatusPedido' }
+        subtotal_centavos: { type: integer }
+        doacao_centavos: { type: integer }
+        total_centavos: { type: integer }
+        itens: { type: array, items: { $ref: '#/components/schemas/ItemPedido' } }
+        transicoes_permitidas: { type: array, items: { type: string, enum: [enviado, entregue, cancelado] } }
+        criado_em: { type: string, format: date-time }
+        pago_em: { type: string, format: date-time, nullable: true }
+    Resumo:
+      type: object
+      properties:
+        mes: { type: string, example: 2026-11 }
+        vendas_mes_centavos: { type: integer }
+        doacoes_mes_centavos: { type: integer }
+        fundo_cooperativa_centavos: { type: integer, description: 10% das vendas do mês }
+        pedidos_pagos_mes: { type: integer }
+        pedidos_por_status: { type: object, additionalProperties: { type: integer } }
+        estoque_baixo: { type: array, items: { type: object } }
+        ultimos_pedidos: { type: array, items: { type: object } }
+        webhooks_com_falha: { type: integer }
+    Parceiro:
+      type: object
+      properties:
+        id: { type: integer }
+        nome: { type: string }
+        api_key_prefixo: { type: string, example: ls_demo_ca }
+        webhook_url: { type: string }
+        ativo: { type: boolean }
+        criado_em: { type: string, format: date-time }
+    ParceiroCriado:
+      type: object
+      properties:
+        id: { type: integer }
+        nome: { type: string }
+        webhook_url: { type: string }
+        ativo: { type: boolean }
+        api_key: { type: string, description: Exibida uma única vez }
+        webhook_segredo: { type: string, description: Exibido uma única vez }
+        aviso: { type: string }
+    Webhook:
+      type: object
+      properties:
+        id: { type: integer }
+        parceiro_nome: { type: string }
+        pedido_codigo: { type: string }
+        evento: { type: string, example: pedido.pago }
+        status: { type: string, enum: [pendente, entregue, falhou] }
+        tentativas: { type: integer }
+        proxima_tentativa_em: { type: string, format: date-time }
+        ultimo_status_http: { type: integer, nullable: true }
+        ultimo_erro: { type: string, nullable: true }
+        criado_em: { type: string, format: date-time }
+        entregue_em: { type: string, format: date-time, nullable: true }
+    EventoParceiro:
+      type: object
+      description: Corpo dos webhooks que a API envia para os parceiros.
+      properties:
+        id_evento: { type: string, format: uuid }
+        evento: { type: string, enum: [pedido.pago, pedido.enviado, pedido.entregue, pedido.cancelado] }
+        criado_em: { type: string, format: date-time }
+        dados:
+          type: object
+          properties:
+            codigo: { type: string }
+            status: { $ref: '#/components/schemas/StatusPedido' }
+            total_centavos: { type: integer }
+            itens: { type: array, items: { $ref: '#/components/schemas/ItemPedido' } }
+    WebhookPagamento:
+      type: object
+      required: [evento, cobranca_id]
+      properties:
+        id_evento: { type: string }
+        evento: { type: string, enum: [cobranca.paga] }
+        cobranca_id: { type: string, example: cob_1a2b3c4d5e6f }
+        referencia: { type: string, example: LS-7F3K2 }
+        valor_centavos: { type: integer, example: 26500 }
+        pago_em: { type: string, format: date-time }
+
+paths:
+  /health:
+    servers:
+      - url: http://localhost:3000
+    get:
+      tags: [Infra]
+      summary: Verifica se a API e o banco estão no ar
+      responses:
+        '200':
+          description: Tudo certo
+          content:
+            application/json:
+              example: { status: ok, banco: ok, versao: 1.0.0 }
+        '503': { description: Banco indisponível }
+
+  /produtos:
+    get:
+      tags: [Público]
+      summary: Lista os produtos ativos
+      parameters:
+        - { name: busca, in: query, schema: { type: string }, description: Procura no nome, na descrição e na artesã }
+        - { name: categoria, in: query, schema: { $ref: '#/components/schemas/Categoria' } }
+      responses:
+        '200': { description: Lista de produtos, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Produto' } } } } }
+        '400': { $ref: '#/components/responses/Invalido' }
+  /produtos/{id}:
+    get:
+      tags: [Público]
+      summary: Detalhe de um produto ativo
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Produto, content: { application/json: { schema: { $ref: '#/components/schemas/Produto' } } } }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+  /pedidos:
+    post:
+      tags: [Público]
+      summary: Cria um pedido pelo portal e gera a cobrança PIX
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PedidoPortalEntrada' } } }
+      responses:
+        '201': { description: Pedido criado, content: { application/json: { schema: { $ref: '#/components/schemas/PedidoPublico' } } } }
+        '200': { description: Pedido já existente (mesma Idempotency-Key) }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '503': { $ref: '#/components/responses/GatewayIndisponivel' }
+  /pedidos/{codigo}:
+    get:
+      tags: [Público]
+      summary: Acompanha um pedido pelo código
+      parameters: [{ $ref: '#/components/parameters/Codigo' }]
+      responses:
+        '200': { description: Pedido, content: { application/json: { schema: { $ref: '#/components/schemas/PedidoPublico' } } } }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+
+  /auth/login:
+    post:
+      tags: [Admin]
+      summary: Login da coordenação (máximo de 5 tentativas por minuto)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, senha]
+              properties:
+                email: { type: string, example: admin@maosdavila.test }
+                senha: { type: string, example: artesanato123 }
+      responses:
+        '200':
+          description: Token JWT válido por 8 horas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  admin: { type: object, properties: { nome: { type: string }, email: { type: string } } }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '429': { $ref: '#/components/responses/MuitasRequisicoes' }
+  /admin/produtos:
+    get:
+      tags: [Admin]
+      summary: Lista todos os produtos (inclusive os inativos)
+      security: [{ jwt: [] }]
+      responses:
+        '200': { description: Produtos, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Produto' } } } } }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+    post:
+      tags: [Admin]
+      summary: Cadastra um produto
+      security: [{ jwt: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProdutoEntrada' } } } }
+      responses:
+        '201': { description: Produto criado, content: { application/json: { schema: { $ref: '#/components/schemas/Produto' } } } }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+  /admin/produtos/{id}:
+    put:
+      tags: [Admin]
+      summary: Edita um produto
+      security: [{ jwt: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ProdutoEntrada' } } } }
+      responses:
+        '200': { description: Produto atualizado, content: { application/json: { schema: { $ref: '#/components/schemas/Produto' } } } }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    delete:
+      tags: [Admin]
+      summary: Desativa um produto (exclusão lógica)
+      security: [{ jwt: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Produto desativado }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+  /admin/pedidos:
+    get:
+      tags: [Admin]
+      summary: Lista os pedidos (mais novos primeiro)
+      security: [{ jwt: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/StatusPedido' } }
+      responses:
+        '200': { description: Pedidos, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PedidoAdmin' } } } } }
+  /admin/pedidos/{id}:
+    get:
+      tags: [Admin]
+      summary: Detalhe completo de um pedido, com as transições permitidas
+      security: [{ jwt: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Pedido, content: { application/json: { schema: { $ref: '#/components/schemas/PedidoAdmin' } } } }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+  /admin/pedidos/{id}/status:
+    patch:
+      tags: [Admin]
+      summary: Muda o status (enviado, entregue ou cancelado). Cancelar devolve o estoque.
+      security: [{ jwt: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [enviado, entregue, cancelado] }
+      responses:
+        '200': { description: Pedido atualizado, content: { application/json: { schema: { $ref: '#/components/schemas/PedidoAdmin' } } } }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflito' }
+  /admin/resumo:
+    get:
+      tags: [Admin]
+      summary: Painel do mês (vendas, doações, fundo, estoque baixo)
+      security: [{ jwt: [] }]
+      responses:
+        '200': { description: Resumo, content: { application/json: { schema: { $ref: '#/components/schemas/Resumo' } } } }
+  /admin/parceiros:
+    get:
+      tags: [Admin]
+      summary: Lista os parceiros (só o prefixo da chave)
+      security: [{ jwt: [] }]
+      responses:
+        '200': { description: Parceiros, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Parceiro' } } } } }
+    post:
+      tags: [Admin]
+      summary: Cadastra um parceiro e devolve a chave de API e o segredo UMA ÚNICA VEZ
+      security: [{ jwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, webhook_url]
+              properties:
+                nome: { type: string, example: Empório Verde }
+                webhook_url: { type: string, example: http://localhost:4200/webhooks }
+      responses:
+        '201': { description: Parceiro criado, content: { application/json: { schema: { $ref: '#/components/schemas/ParceiroCriado' } } } }
+        '400': { $ref: '#/components/responses/Invalido' }
+  /admin/parceiros/{id}:
+    delete:
+      tags: [Admin]
+      summary: Desativa o parceiro (a chave deixa de funcionar)
+      security: [{ jwt: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '204': { description: Parceiro desativado }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+  /admin/webhooks:
+    get:
+      tags: [Admin]
+      summary: Log dos webhooks enviados aos parceiros (últimos 100)
+      security: [{ jwt: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pendente, entregue, falhou] } }
+      responses:
+        '200': { description: Webhooks, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Webhook' } } } } }
+  /admin/webhooks/{id}/reenviar:
+    post:
+      tags: [Admin]
+      summary: Coloca de volta na fila um webhook que falhou
+      security: [{ jwt: [] }]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Webhook pendente de novo, content: { application/json: { schema: { $ref: '#/components/schemas/Webhook' } } } }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflito' }
+
+  /parceiros/catalogo:
+    get:
+      tags: [Parceiros]
+      summary: Produtos ativos e com estoque (limite de 60 req/min por chave)
+      security: [{ chaveApi: [] }]
+      responses:
+        '200': { description: Catálogo, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Produto' } } } } }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '429': { $ref: '#/components/responses/MuitasRequisicoes' }
+  /parceiros/pedidos:
+    post:
+      tags: [Parceiros]
+      summary: Cria um pedido em nome do parceiro
+      security: [{ chaveApi: [] }]
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKeyObrigatoria' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PedidoParceiroEntrada' } } } }
+      responses:
+        '201': { description: Pedido criado, content: { application/json: { schema: { $ref: '#/components/schemas/PedidoPublico' } } } }
+        '200': { description: Pedido já existente (mesma Idempotency-Key) }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '409': { $ref: '#/components/responses/Conflito' }
+        '503': { $ref: '#/components/responses/GatewayIndisponivel' }
+  /parceiros/pedidos/{codigo}:
+    get:
+      tags: [Parceiros]
+      summary: Consulta um pedido do próprio parceiro
+      security: [{ chaveApi: [] }]
+      parameters: [{ $ref: '#/components/parameters/Codigo' }]
+      responses:
+        '200': { description: Pedido, content: { application/json: { schema: { $ref: '#/components/schemas/PedidoPublico' } } } }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+
+  /webhooks/pagamentos:
+    post:
+      tags: [Webhooks]
+      summary: Aviso de pagamento enviado pelo gateway PIX (assinado com HMAC)
+      security: [{ assinatura: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/WebhookPagamento' } } } }
+      responses:
+        '200':
+          description: Recebido. `alterado` é false quando o aviso é repetido.
+          content:
+            application/json:
+              example: { recebido: true, codigo: LS-7F3K2, status: pago, alterado: true }
+        '400': { $ref: '#/components/responses/Invalido' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }

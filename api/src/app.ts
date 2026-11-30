@@ -1,6 +1,10 @@
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import swaggerUi from 'swagger-ui-express';
+import { parse } from 'yaml';
 import type { Config } from './config.ts';
 import type { Banco } from './db/banco.ts';
 import type { Gateway } from './gateway/gateway.ts';
@@ -16,12 +20,20 @@ import { rotasWebhooks } from './rotas/webhooks.ts';
 
 export const VERSAO = '1.0.0';
 
+const documentoOpenApi = parse(fs.readFileSync(fileURLToPath(new URL('../openapi.yaml', import.meta.url)), 'utf8'));
+
 export type Contexto = { config: Config; db: Banco; gateway: Gateway };
 
 export function criarApp(ctx: Contexto) {
   const app = express();
   app.disable('x-powered-by');
   app.use(requestId(ctx.config.logs));
+
+  // A documentação vem antes do helmet, cuja política de conteúdo bloquearia o Swagger.
+  app.get('/openapi.json', (_req, res) => {
+    res.json(documentoOpenApi);
+  });
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(documentoOpenApi, { customSiteTitle: 'API Loja Solidária Mãos da Vila' }));
 
   app.use(helmet());
   app.use(cors({ origin: ctx.config.origensPortal, exposedHeaders: ['X-Request-Id', 'Idempotent-Replayed'] }));
