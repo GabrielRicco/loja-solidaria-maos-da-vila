@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { descreverErro, type ErroDescrito } from '../api/cliente.ts';
 import { CATEGORIAS, rotuloCategoria, type Categoria, type Produto } from '../api/tipos.ts';
 import { useDados } from '../api/useDados.ts';
@@ -36,6 +36,14 @@ export function ProdutosAdmin() {
   const [form, setForm] = useState<Formulario>(VAZIO);
   const [erro, setErro] = useState<ErroDescrito | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (editando !== null) {
+      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      formRef.current?.querySelector('input')?.focus();
+    }
+  }, [editando]);
 
   function abrir(produto?: Produto) {
     setEditando(produto ? produto.id : 'novo');
@@ -96,7 +104,7 @@ export function ProdutosAdmin() {
       </div>
 
       {editando !== null && (
-        <form className="cartao formulario-admin" onSubmit={salvar}>
+        <form ref={formRef} className="cartao formulario-admin" onSubmit={salvar}>
           <h2 className="largo">{editando === 'novo' ? 'Novo produto' : 'Editar produto'}</h2>
           <label className="campo">
             <span>Nome</span>

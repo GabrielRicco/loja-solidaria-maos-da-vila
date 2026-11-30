@@ -111,6 +111,9 @@ export function Checkout() {
                   <input inputMode="decimal" placeholder="Ex.: 15,00" value={outroValor} onChange={(e) => setOutroValor(e.target.value)} />
                 </label>
               )}
+              {doacao === 'outro' && outroValor.trim() !== '' && reaisParaCentavos(outroValor) === null && (
+                <p className="suave">Valor inválido: use, por exemplo, 15,00.</p>
+              )}
             </fieldset>
           </div>
 

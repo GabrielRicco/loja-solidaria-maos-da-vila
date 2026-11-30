@@ -14,10 +14,23 @@ export const ROTULOS_STATUS: Record<StatusPedido, string> = {
   cancelado: 'Cancelado',
 };
 
-/** "1.234,56" -> 123456. Devolve null para texto vazio, inválido ou negativo. */
+/**
+ * "1.234,56" -> 123456; "25.90" -> 2590. Devolve null para texto vazio, inválido, negativo ou ambíguo.
+ * Com vírgula, os pontos são separadores de milhar. Sem vírgula, um único ponto seguido de 1 ou 2
+ * dígitos no fim é decimal; nos demais casos os pontos são separadores de milhar.
+ */
 export function reaisParaCentavos(texto: string): number | null {
-  const limpo = texto.trim().replace(/\./g, '').replace(',', '.');
-  if (!limpo) return null;
+  const t = texto.trim();
+  if (!t) return null;
+  let limpo: string;
+  if (t.includes(',')) {
+    if (/,\d{3,}$/.test(t)) return null;
+    limpo = t.replace(/\./g, '').replace(',', '.');
+  } else if (/^\d+\.\d{1,2}$/.test(t)) {
+    limpo = t;
+  } else {
+    limpo = t.replace(/\./g, '');
+  }
   const valor = Number(limpo);
   return Number.isFinite(valor) && valor >= 0 ? Math.round(valor * 100) : null;
 }
